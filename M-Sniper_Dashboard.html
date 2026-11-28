@@ -402,6 +402,15 @@ select:focus{border-color:var(--cyan)}
           </label>
           <span style="font-size:13px;color:var(--text)">高精度フィルター(HF)通過レースのみ表示</span>
         </div>
+
+        <div style="display:flex;align-items:center;gap:10px">
+          <label class="toggle">
+            <input type="checkbox" id="predcards-buy-toggle" onchange="renderPredictionCards()">
+            <span class="toggle-slider"></span>
+          </label>
+          <span style="font-size:13px;color:var(--text)">2軸予想の「買う目安」のみ表示</span>
+        </div>
+      
           <div style="display:flex;align-items:center;gap:8px">
             <span style="font-size:12px;color:var(--text)">HF基準(会場的中率%)</span>
             <input type="number" id="predcards-hf-threshold-input" min="0" max="100" step="5" value="60"
@@ -3320,6 +3329,7 @@ function renderPredictionCardsSummary() {
 
   wrap.insertAdjacentHTML('beforeend', _cardRoiHtml(s));
   wrap.insertAdjacentHTML('beforeend', _pair2SummaryHtml());
+  wrap.insertAdjacentHTML('beforeend', _pair2VerdictSummaryHtml());
 }
 
   
@@ -3382,14 +3392,31 @@ function _pairAdviceSummaryHtml() {
 }
 
 
-// ── 2軸予想(拡連複): 3着内確率の上位2艇 + 消し候補（選手成績を使う学習モデルv2）
-// 検証(全20,329レース・1か月抜き): 2艇ともに3着以内の的中率 約57%(市場上位2艇は48%)。
-// ※全点購入の回収率は拡連複で約84%。オッズで絞っても100%を超えなかったため、購入の推奨は出さない。
+
+
+// ── 2軸予想の見送り目安: 実測的中率(2艇の確率の積から作った値)で判定する
+//   62%以上(積0.60以上)=買う目安 / 50%以上(積0.50以上)=参考 / それ未満=見送り目安
+//   検証(11/01以降の2,460レース): 買う目安=全体の約4割で的中率約63%、参考=約4割で約57%、見送り目安=約2割で約47%(全部買うと58%)。
+//   ※回収率は拡連複1点で約86%、どの区分でも83〜89%で変わらない(見送りで黒字にはならない)。
+function _pair2Verdict(c) {
+  const p = c && c.pair2;
+  if (!p || !p.a || !p.b) return null;
+  const rate = Number(p.rate) || 0;
+  return rate >= 62 ? 'BUY' : rate >= 50 ? 'REF' : 'SKIP';
+}
+ 
+const _PAIR2_VERDICT_INFO = {
+  BUY:  { icon: '◎', label: '買う目安',   col: 'var(--green)', note: '過去の的中率 約63%（全体58%）' },
+  REF:  { icon: '△', label: '参考',       col: 'var(--amber)', note: '過去の的中率 約57%' },
+  SKIP: { icon: '✕', label: '見送り目安', col: 'var(--text2)', note: '過去の的中率 約47%' },
+};
+ 
 function _pair2Html(c) {
   const p = c.pair2;
   if (!p || !p.a || !p.b) return '';
   const rate = Number(p.rate) || 0;
-  const rc = rate >= 63 ? 'var(--green)' : rate >= 50 ? 'var(--amber)' : 'var(--text2)';
+  const vi = _PAIR2_VERDICT_INFO[_pair2Verdict(c)];
+  const rc = vi.col;
   const be = rate > 0 ? (100 / rate).toFixed(2) : '-';
   let top3 = null, hit = '';
   if (c.result) {
@@ -3411,13 +3438,33 @@ function _pair2Html(c) {
       <span style="font-size:9px;opacity:.8">(実績: 3着以内に入るのは約5%)</span>${note}</div>`;
   }
   return `<div style="margin-top:8px;padding:6px 8px;border:1px solid ${rc};border-radius:6px;font-size:11px">
+    <div style="margin-bottom:4px"><span style="font-weight:700;color:${rc};font-size:13px">${vi.icon} ${vi.label}</span>
+      <span style="font-size:9px;color:var(--text2);margin-left:4px">${vi.note}</span></div>
     <span style="font-weight:700;color:var(--cyan)">🎯 2軸予想（拡連複）</span>
     <span style="font-size:9px;color:var(--text2);margin-left:4px">選手成績モデル</span><br>
     <b style="font-size:14px">${p.a}-${p.b}</b>　実測的中率 <b style="color:${rc}">${rate}%</b>　損益分岐 ${be}倍${hit}
     ${elim}
-    <div style="font-size:9px;color:var(--text2);margin-top:3px">※2艇がともに3着以内で的中。全点購入の回収率は約84%（オッズで絞っても向上せず）。購入の推奨ではなく参考表示です。</div>
+    <div style="font-size:9px;color:var(--text2);margin-top:3px">※2艇がともに3着以内で的中。全点購入の回収率は約86%で、見送りの区分によらず変わりません（見送りは的中率を絞る・損の総額を減らす目的）。購入の推奨ではなく参考表示です。</div>
   </div>`;
 }
+ 
+function _pair2VerdictSummaryHtml() {
+  const S = { BUY: { n: 0, h: 0 }, REF: { n: 0, h: 0 }, SKIP: { n: 0, h: 0 } };
+  (_predCardsData || []).forEach(c => {
+    const v = _pair2Verdict(c);
+    if (!v || !c.result) return;
+    const p = c.pair2, top3 = c.result.split('-').map(Number);
+    S[v].n++;
+    if (top3.includes(p.a) && top3.includes(p.b)) S[v].h++;
+  });
+  const fmt = k => S[k].n > 0 ? `${Math.round(S[k].h / S[k].n * 1000) / 10}%（${S[k].h}/${S[k].n}R）` : '--';
+  return `<div class="metric purple">
+    <div class="metric-label">2軸予想の見送り目安別 的中率</div>
+    <div class="metric-sub" style="font-size:12px;line-height:1.8">◎買う目安 ${fmt('BUY')}<br>△参考 ${fmt('REF')}<br>✕見送り目安 ${fmt('SKIP')}</div>
+    <div class="metric-sub" style="opacity:.7">検証の期待値: 約63% / 約57% / 約47%（全体58%）。回収率は区分によらず約85%前後。</div></div>`;
+}
+
+  
 
 function _pair2SummaryHtml() {
   let n = 0, h = 0, pend = 0, eN = 0, eH = 0;
@@ -3491,7 +3538,8 @@ function renderPredictionCards() {
 
   let filtered = _predCardsData;
   if (hfOnly) filtered = filtered.filter(c => c.hfPass);
-  filtered = filtered.filter(c => _predCardMeetsRankThreshold(c.cardRank && c.cardRank.rank, rankThreshold));
+  if (document.getElementById('predcards-buy-toggle').checked) filtered = filtered.filter(c => _pair2Verdict(c) === 'BUY');
+filtered = filtered.filter(c => _predCardMeetsRankThreshold(c.cardRank && c.cardRank.rank, rankThreshold));
 
   if (!filtered.length) {
     grid.innerHTML = '<div style="color:var(--text2);padding:20px">条件に合うレースがまだありません</div>';
