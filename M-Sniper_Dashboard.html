@@ -1185,7 +1185,7 @@ function gasGet(action) {
       delete window[cbName];
       if(document.body.contains(script)) document.body.removeChild(script);
       reject(new Error("タイムアウト: " + action));
-    }, 20000);
+    }, 90000);
     window[cbName] = (data) => {
       clearTimeout(timeout);
       delete window[cbName];
