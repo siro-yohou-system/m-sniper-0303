@@ -1481,8 +1481,14 @@ async function loadDashboard() {
     if(setData.status==="ok")   document.getElementById("m-threshold").textContent=(setData.settings.notify_threshold||70)+"%";
     document.getElementById("gas-status").textContent="接続OK";
     document.getElementById("last-fetch").textContent=new Date().toLocaleTimeString("ja-JP")
-    loadBetTypeStats();
-    loadHFStats();
+
+    const nowMs = Date.now();
+    if (nowMs - (window._lastHeavyLoad || 0) > 10 * 60 * 1000) {
+      window._lastHeavyLoad = nowMs;
+      loadBetTypeStats();
+      loadHFStats();
+    }
+
   } catch(e) {
     showAlert("GASへの接続に失敗しました: " + e.message);
   }
