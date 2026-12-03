@@ -2650,8 +2650,10 @@ function renderBetTypeStats() {
   filtered.forEach(r => {
     const t = r.betType || 'その他';
     if (!summary[t]) summary[t] = { total:0, hit:0, invest:0, payout:0, pnl:0 };
-    summary[t].total++;
-    if (r.hit) summary[t].hit++;
+    
+    summary[t].total += Number(r.total) || 1;
+    summary[t].hit   += (typeof r.hit === 'number') ? r.hit : (r.hit ? 1 : 0);
+    
     summary[t].invest += Number(r.invest) || 0;
     summary[t].payout += Number(r.payout) || 0;
     summary[t].pnl    += Number(r.pnl)    || 0;
